@@ -1,0 +1,6 @@
+{
+  "name": "christmas-clawd",
+  "description": "圣诞版小克（Claude Code mod）",
+  "owner": { "name": "christmas-clawd" },
+  "plugins": [{ "name": "christmas-clawd", "source": "./" }]
+}
