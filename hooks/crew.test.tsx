@@ -90,6 +90,7 @@ const CASES: [
 for (const [tool, input, want] of CASES) {
     test(`用 ${tool} 的时候：${want}`, async ($, on) => {
         on('ui.render', ($, e) => { const { Box } = $.ui.resolve(e); return <Box />; });
+        const clock = mock.clock(on, { now: Date.now() });
         let during: string[] = [];
         on('tool.call', async () => {
             const ui = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) });
@@ -99,6 +100,10 @@ for (const [tool, input, want] of CASES) {
         });
         await $.tool.call({ tool, ...input } as never);
         expect(during).toEqual([want]);
+        const held = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) });
+        expect((await alt(held)).map(x => x.alt)).toEqual([want]);
+        await held.unmount();
+        await clock.advance(1600);
         const ui = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) });
         expect((await alt(ui)).map(x => x.alt)).toEqual(['🦀 小克在想']);
     });
@@ -115,6 +120,7 @@ test('subagent 在跑：小克身边多一个小机器人，照它自己的状�
     on('ui.render', ($, e) => { const { Box } = $.ui.resolve(e); return <Box />; });
     on('agent.list', () => ({ value: [agent('a1', 'Explore'), agent('a2', 'general-purpose'), agent('a3', 'x', 'completed')] }));
     on('agent.spawn', () => ({ agentId: 'a1', model: 'sonnet' }));
+    const clock = mock.clock(on, { now: Date.now() });
     let during: string[] = [];
     on('tool.call', async () => {
         const ui = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) });
@@ -125,6 +131,7 @@ test('subagent 在跑：小克身边多一个小机器人，照它自己的状�
     await $.agent.spawn(SPAWN);
     await $.tool.call({ tool: 'Read', file_path: '/tmp/a', agentId: 'a1' } as never);
     expect(during).toEqual(['🦀 小克在想 · 2 个小帮手：在读档、在想']);
+    await clock.advance(1600);
     const term = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'terminal', ...band(true) });
     expect((await term.find({ type: 'Text', text: /🦀/ }))?.text).toBe('🦀 小克在想 · 2 个小帮手：在想、在想');
 });
@@ -147,4 +154,19 @@ test('/crew-off 这个窗口不显示，/crew-on 回来', async ($, on) => {
     await $.command.run({ command: 'crew-on', args: '' } as never);
     ui = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) });
     expect(await ui.findAll({ type: 'Svg' })).toHaveLength(1);
+});
+
+test('画面没变的时候不重画（不会一闪一闪）', async ($, on) => {
+    on('ui.render', ($, e) => { const { Box } = $.ui.resolve(e); return <Box />; });
+    const clock = mock.clock(on, { now: Date.now() });
+    on('tool.call', () => ({ result: 'ok' }) as never);
+    const source = async () => { const ui = await $.ui.mount({ plugin: 'christmas-clawd', surface: 'desktop', ...band(true) }); const [a] = await alt(ui); await ui.unmount(); return a!.source; };
+    await $.tool.call({ tool: 'Read', file_path: '/tmp/a' } as never);
+    const first = await source();
+    await clock.advance(300);
+    await $.tool.call({ tool: 'Grep', pattern: 'x' } as never);
+    await clock.advance(700);
+    const t = Date.now();
+    while (Date.now() - t < 300) { }
+    expect(await source()).toBe(first);
 });

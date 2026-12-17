@@ -1,6 +1,6 @@
 {
   "name": "christmas-clawd",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "圣诞版小克：戴圣诞帽、围围巾，在雪里忙。改自 suiyang-meta/crew-band（MIT）",
   "types": "./types/index.d.ts",
   "license": "MIT",

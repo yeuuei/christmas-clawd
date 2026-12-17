@@ -16,6 +16,17 @@ const MAIN = 'main';
 // Sessions share this mod's store: each running one keeps a note there, renewed
 // every BEAT and ignored once STALE, so a closed session's note does not linger.
 const NOTE = 'live:', BEAT = 5000, STALE = 16000;
+// The drawing is a frame that starts over whenever its source changes, which shows
+// as a flicker: the source is rebuilt only when what it shows changes, and a tool's
+// look is held HOLD ms after the tool ends.
+const HOLD = 1500;
+let drawn = { key: '', svg: '' };
+function drawing(crabs: CrabIn[], bots: { key: string; state: State }[]) {
+    const key = JSON.stringify([crabs, bots]);
+    if (key !== drawn.key)
+        drawn = { key, svg: bandSvg(crabs, bots) };
+    return drawn.svg;
+}
 type Note = { at: number; states: State[] };
 let wrote = { at: 0, text: '' }, idleSeen = 0;
 async function tell($: EngineInterface) {
@@ -79,6 +90,8 @@ function whereNow(key: string, sl: Slot | undefined, now: number) {
 async function set($: EngineInterface, key: string, s: State | undefined) {
     const at = Date.now();
     await update($, slots, cur => {
+        if (s && cur[key]?.s === s)
+            return cur;
         const next = { ...cur }, x0 = whereNow(key, cur[key], at);
         if (s)
             next[key] = { s, at, x0 };
@@ -126,7 +139,12 @@ export const register: Register = on => {
         await set($, key, stateOfTool(String(e.tool))).catch(() => { });
         const r = await next(e);
         const failed = 'deny' in r ? true : !!r.isError;
-        await set($, key, failed ? 'error' : 'think').catch(() => { });
+        if (failed)
+            await set($, key, 'error').catch(() => { });
+        else {
+            const at = (await read($, slots))[key]?.at;
+            $.clock.after(HOLD, () => { read($, slots).then(m => m[key]?.at === at ? set($, key, 'think') : undefined).catch(() => { }); });
+        }
         return r;
     });
     on('tool.check', async ($, e, next) => {
@@ -203,7 +221,7 @@ export const register: Register = on => {
         }
         const { Box, Svg } = $.ui.resolve(e);
         return (<Box flexDirection="column">
-        <Svg source={bandSvg(crabs, helpers.slice(MAX_CRABS - (main ? 1 : 0)))} alt={words} width={BAND_W} height={BAND_H} isInteractive/>
+        <Svg source={drawing(crabs, helpers.slice(MAX_CRABS - (main ? 1 : 0)))} alt={words} width={BAND_W} height={BAND_H} isInteractive/>
         {base}
       </Box>);
     });
